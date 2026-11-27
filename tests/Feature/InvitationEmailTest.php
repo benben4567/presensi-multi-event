@@ -12,6 +12,7 @@ use App\Models\Participant;
 use App\Support\FpdfExtended;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -61,6 +62,23 @@ class InvitationEmailTest extends TestCase
     }
 
     // ── SendInvitationCardEmailJob ────────────────────────────────────────────
+
+    #[Test]
+    public function merges_static_info_pdf_stored_with_xref_stream(): void
+    {
+        if (Process::run(['qpdf', '--version'])->failed()) {
+            $this->markTestSkipped('qpdf tidak terpasang.');
+        }
+
+        $staticPath = $this->makeStaticPdfFixture(1);
+        $absolutePath = Storage::disk('public')->path($staticPath);
+        Process::run(['qpdf', '--object-streams=generate', '--replace-input', $absolutePath])->throw();
+        $this->event->update(['invitation_info_pdf_path' => $staticPath]);
+
+        $binary = app(BuildInvitationEmailPdfAction::class)->execute($this->ep->fresh(['event', 'participant', 'invitation']));
+
+        $this->assertSame(2, $this->countPdfPages($binary));
+    }
 
     #[Test]
     public function job_sends_mail_and_marks_sent_at(): void

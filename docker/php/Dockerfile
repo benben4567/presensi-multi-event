@@ -16,7 +16,8 @@ RUN apk add --no-cache \
     freetype-dev \
     libjpeg-turbo-dev \
     libwebp-dev \
-    icu-dev
+    icu-dev \
+    qpdf
 
 # Compile dan install PHP extensions yang dibutuhkan Laravel
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \

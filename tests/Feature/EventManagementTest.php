@@ -7,8 +7,11 @@ use App\Livewire\AdminEventForm;
 use App\Livewire\AdminEventIndex;
 use App\Models\Event;
 use App\Models\User;
+use App\Support\FpdfExtended;
+use App\Support\InfoPdfNormalizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
@@ -111,13 +114,71 @@ class EventManagementTest extends TestCase
             ->set('startAt', '2026-03-01T08:00')
             ->set('endAt', '2026-03-01T17:00')
             ->set('status', 'draft')
-            ->set('invitationInfoPdf', UploadedFile::fake()->create('info.pdf', 100, 'application/pdf'))
+            ->set('invitationInfoPdf', UploadedFile::fake()->createWithContent('info.pdf', $this->makePdfBinary()))
             ->call('save')
             ->assertHasNoErrors();
 
         $event = Event::where('name', 'Seminar Nasional 2026')->first();
         $this->assertNotNull($event->invitation_info_pdf_path);
         Storage::disk('public')->assertExists($event->invitation_info_pdf_path);
+    }
+
+    #[Test]
+    public function invitation_info_pdf_with_xref_stream_is_converted_on_upload(): void
+    {
+        if (Process::run(['qpdf', '--version'])->failed()) {
+            $this->markTestSkipped('qpdf tidak terpasang.');
+        }
+
+        Storage::fake('public');
+
+        $source = tempnam(sys_get_temp_dir(), 'pdf_src_');
+        $xrefStream = tempnam(sys_get_temp_dir(), 'pdf_xref_');
+        file_put_contents($source, $this->makePdfBinary());
+        Process::run(['qpdf', '--object-streams=generate', $source, $xrefStream])->throw();
+        $this->assertFalse(InfoPdfNormalizer::isFpdiReadable($xrefStream));
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminEventForm::class)
+            ->set('name', 'Seminar Nasional 2026')
+            ->set('startAt', '2026-03-01T08:00')
+            ->set('endAt', '2026-03-01T17:00')
+            ->set('status', 'draft')
+            ->set('invitationInfoPdf', UploadedFile::fake()->createWithContent('info.pdf', file_get_contents($xrefStream)))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $event = Event::where('name', 'Seminar Nasional 2026')->first();
+        $this->assertTrue(InfoPdfNormalizer::isFpdiReadable(Storage::disk('public')->path($event->invitation_info_pdf_path)));
+    }
+
+    #[Test]
+    public function invitation_info_pdf_rejects_unreadable_pdf(): void
+    {
+        Storage::fake('public');
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminEventForm::class)
+            ->set('name', 'Seminar Nasional 2026')
+            ->set('startAt', '2026-03-01T08:00')
+            ->set('endAt', '2026-03-01T17:00')
+            ->set('status', 'draft')
+            ->set('invitationInfoPdf', UploadedFile::fake()->createWithContent('info.pdf', "%PDF-1.4\nbukan pdf sungguhan\n"))
+            ->call('save')
+            ->assertHasErrors(['invitationInfoPdf']);
+
+        $this->assertNull(Event::where('name', 'Seminar Nasional 2026')->first());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    private function makePdfBinary(): string
+    {
+        $pdf = new FpdfExtended('P', 'mm', [80, 105]);
+        $pdf->AddPage();
+        $pdf->SetFont('Arial', '', 10);
+        $pdf->Cell(70, 5, 'Info tambahan');
+
+        return $pdf->Output('S');
     }
 
     #[Test]

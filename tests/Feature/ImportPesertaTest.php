@@ -3,12 +3,18 @@
 namespace Tests\Feature;
 
 use App\Actions\ImportPesertaAction;
+use App\Jobs\ImportPesertaJob;
+use App\Livewire\AdminImportPeserta;
 use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\Invitation;
 use App\Models\Participant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Role;
@@ -267,6 +273,111 @@ class ImportPesertaTest extends TestCase
         $this->assertArrayHasKey('errors', $result);
         $this->assertArrayHasKey('error_rows', $result);
         $this->assertArrayHasKey('skipped_rows', $result);
+    }
+
+    #[Test]
+    public function import_component_queues_job_and_shows_progress(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+
+        $file = UploadedFile::fake()->createWithContent('peserta.csv', "nama,no_hp\nBudi,08123456789\n");
+
+        $component = Livewire::actingAs($this->admin)
+            ->test(AdminImportPeserta::class, ['event' => $this->event])
+            ->set('file', $file)
+            ->call('import')
+            ->assertHasNoErrors()
+            ->assertSee('Menunggu antrean...');
+
+        $importId = $component->get('importId');
+        $this->assertNotNull($importId);
+
+        Queue::assertPushed(ImportPesertaJob::class, function (ImportPesertaJob $job) use ($importId): bool {
+            Storage::disk('local')->assertExists($job->storedPath);
+
+            return $job->eventId === $this->event->id && $job->importId === $importId;
+        });
+
+        $this->assertCount(0, Participant::all());
+    }
+
+    #[Test]
+    public function import_component_shows_result_when_job_finishes(): void
+    {
+        Storage::fake('local');
+
+        $file = UploadedFile::fake()->createWithContent('peserta.csv', "nama,no_hp\nBudi,08123456789\nAni,08987654321\nX,INVALID\n");
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminImportPeserta::class, ['event' => $this->event])
+            ->set('file', $file)
+            ->call('import')
+            ->assertSet('importId', null)
+            ->assertSet('result.imported', 2)
+            ->assertSet('result.errors', 1)
+            ->assertDispatched('toast')
+            ->assertSee('Hasil Impor');
+
+        $this->assertCount(2, EventParticipant::all());
+        $this->assertCount(2, Invitation::all());
+        $this->assertSame([], Storage::disk('local')->allFiles('imports'));
+    }
+
+    #[Test]
+    public function import_component_ignores_new_import_while_one_is_running(): void
+    {
+        Queue::fake();
+
+        ImportPesertaJob::putState('running-id', ['status' => 'processing', 'processed' => 10, 'total' => 315]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminImportPeserta::class, ['event' => $this->event])
+            ->set('importId', 'running-id')
+            ->call('import')
+            ->assertSet('importId', 'running-id')
+            ->assertSee('10 / 315 baris (3%)');
+
+        Queue::assertNothingPushed();
+    }
+
+    #[Test]
+    public function import_component_reports_failed_job(): void
+    {
+        ImportPesertaJob::putState('failed-id', ['status' => 'failed', 'processed' => 0, 'total' => 0]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminImportPeserta::class, ['event' => $this->event])
+            ->set('importId', 'failed-id')
+            ->call('checkProgress')
+            ->assertSet('importId', null)
+            ->assertSet('result', null)
+            ->assertDispatched('toast', type: 'error');
+    }
+
+    #[Test]
+    public function job_failure_marks_state_failed_and_deletes_file(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('imports/x.csv', 'nama,no_hp');
+
+        (new ImportPesertaJob($this->event->id, 'imports/x.csv', 'job-id'))->failed(new \RuntimeException('boom'));
+
+        $this->assertSame('failed', Cache::get(ImportPesertaJob::cacheKey('job-id'))['status']);
+        Storage::disk('local')->assertMissing('imports/x.csv');
+    }
+
+    #[Test]
+    public function action_reports_progress(): void
+    {
+        $path = $this->writeTempCsv("nama,no_hp\nBudi,08123456789\nAni,08987654321\n");
+        $calls = [];
+
+        (new ImportPesertaAction)->execute($this->event, $path, function (int $processed, int $total) use (&$calls): void {
+            $calls[] = [$processed, $total];
+        });
+
+        $this->assertSame([[0, 2], [1, 2], [2, 2]], $calls);
     }
 
     // ── QR route ───────────────────────────────────────────────────────────

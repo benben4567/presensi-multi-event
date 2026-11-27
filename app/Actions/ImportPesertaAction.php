@@ -13,9 +13,10 @@ class ImportPesertaAction
     /**
      * Import participants from an Excel/CSV file into an event.
      *
+     * @param  (\Closure(int $processed, int $total): void)|null  $onProgress
      * @return array{imported: int, skipped: int, errors: int, error_rows: list<array<string, mixed>>, skipped_rows: list<array<string, mixed>>}
      */
-    public function execute(Event $event, string $filePath): array
+    public function execute(Event $event, string $filePath, ?\Closure $onProgress = null): array
     {
         $imported = 0;
         $skipped = 0;
@@ -24,9 +25,14 @@ class ImportPesertaAction
         $skippedRows = [];
 
         $rows = (new FastExcel)->import($filePath);
+        $total = $rows->count();
 
         foreach ($rows as $index => $row) {
             $rowNum = (int) $index + 2;
+
+            if ($onProgress) {
+                $onProgress((int) $index, $total);
+            }
 
             // Normalize column keys to lowercase.
             $row = array_change_key_case($row, CASE_LOWER);
@@ -120,6 +126,10 @@ class ImportPesertaAction
             (new EnrollParticipantAction)->execute($event, $participant);
 
             $imported++;
+        }
+
+        if ($onProgress) {
+            $onProgress($total, $total);
         }
 
         return [

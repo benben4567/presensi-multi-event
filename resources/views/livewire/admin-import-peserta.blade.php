@@ -40,12 +40,40 @@
                     <div wire:loading wire:target="file" class="mt-1 text-xs text-gray-500">Mengupload...</div>
                 </div>
 
-                <x-ui.button wire:click="import" variant="primary">
+                <x-ui.button wire:click="import" variant="primary" wire:loading.attr="disabled" wire:target="import, file" :disabled="$importId !== null">
                     <x-tabler-file-import class="w-4 h-4" />
                     <span wire:loading.remove wire:target="import">Impor Peserta</span>
-                    <span wire:loading wire:target="import">Memproses...</span>
+                    <span wire:loading wire:target="import">Mengirim...</span>
                 </x-ui.button>
             </div>
+
+            {{-- Progress --}}
+            @if($importId !== null)
+                @php
+                    $processed = $progress['processed'] ?? 0;
+                    $total = $progress['total'] ?? 0;
+                    $percent = $total > 0 ? (int) floor($processed / $total * 100) : 0;
+                @endphp
+                <div wire:poll.2s="checkProgress" class="mt-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 space-y-3">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="font-semibold text-gray-700 dark:text-gray-200">
+                            {{ ($progress['status'] ?? 'queued') === 'queued' ? 'Menunggu antrean...' : 'Sedang mengimpor peserta...' }}
+                        </span>
+                        <span class="text-gray-500 dark:text-gray-400">
+                            @if($total > 0)
+                                {{ $processed }} / {{ $total }} baris ({{ $percent }}%)
+                            @endif
+                        </span>
+                    </div>
+                    <div class="w-full h-2.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div class="h-2.5 bg-blue-600 rounded-full transition-all duration-500" style="width: {{ $percent }}%"></div>
+                    </div>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                        Proses berjalan di server. Halaman ini boleh ditinggal; peserta tetap masuk walau halaman ditutup.
+                        Jangan unggah ulang file yang sama.
+                    </p>
+                </div>
+            @endif
 
             {{-- Results --}}
             @if($result !== null)

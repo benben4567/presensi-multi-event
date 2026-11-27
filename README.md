@@ -133,12 +133,16 @@ Akses aplikasi di **http://localhost:8080** (dev) atau **http://localhost:80** (
 ## Alur Penggunaan
 
 1. **Admin** membuat Event dan mengisi kode event (wajib untuk fitur export stiker)
-2. **Admin** mengimpor peserta via Excel — QR token otomatis di-generate per peserta
+2. **Admin** mengimpor peserta via Excel — diproses di queue (ada progress bar), QR token otomatis di-generate per peserta
 3. **Admin** mengunduh/mencetak Kartu Undangan QR atau Lembar Stiker, atau memilih "Kirim Undangan via Email" untuk mengirim ke peserta yang punya email (butuh queue worker aktif — lihat catatan di bawah)
 4. **Operator** login, pilih event dan sesi (hari), mulai scan QR
 5. **Admin** memantau presensi dan mengekspor laporan kehadiran
 
 > **Kirim Undangan via Email** butuh konfigurasi `MAIL_*` di `.env` dan queue worker berjalan (`docker exec checkin_php php artisan queue:listen`, driver default `database`). Progress pengiriman bisa dipantau di halaman Monitoring → Queue.
+
+> **PDF Info Tambahan** dinormalisasi otomatis dengan `qpdf` (sudah terpasang di image Docker) saat diunggah dan saat dicetak, karena parser gratis FPDI tidak bisa membaca PDF modern yang memakai *cross-reference stream* (hasil Word, Canva, PDF bertanda tangan digital). PDF yang tetap tidak bisa dibaca ditolak di form event.
+
+> **Impor Peserta** juga berjalan di queue (`ImportPesertaJob`, timeout 600 detik, tidak di-retry), jadi butuh queue worker aktif. Set `retry_after` koneksi queue lebih besar dari timeout job agar job panjang tidak diambil ulang: `REDIS_QUEUE_RETRY_AFTER=660` (driver redis) atau `DB_QUEUE_RETRY_AFTER=660` (driver database) di `.env`.
 
 ---
 

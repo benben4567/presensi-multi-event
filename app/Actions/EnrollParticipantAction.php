@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\Invitation;
 use App\Models\Participant;
+use Illuminate\Support\Facades\DB;
 
 class EnrollParticipantAction
 {
@@ -14,6 +15,11 @@ class EnrollParticipantAction
      * Enroll a participant into an event and issue their QR invitation.
      */
     public function execute(Event $event, Participant $participant): EventParticipant
+    {
+        return DB::transaction(fn (): EventParticipant => $this->enroll($event, $participant));
+    }
+
+    private function enroll(Event $event, Participant $participant): EventParticipant
     {
         $enrollment = EventParticipant::create([
             'event_id' => $event->id,

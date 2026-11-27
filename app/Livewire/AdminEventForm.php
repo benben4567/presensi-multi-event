@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\PrintTemplate;
+use App\Support\InfoPdfNormalizer;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -126,6 +127,12 @@ class AdminEventForm extends Component
         $captionField = $this->printCaptionType === 'meta'
             ? 'meta.'.trim($this->printCaptionMetaKey)
             : $this->printCaptionType;
+
+        if ($this->invitationInfoPdf && ! InfoPdfNormalizer::makeFpdiReadable($this->invitationInfoPdf->getRealPath())) {
+            $this->addError('invitationInfoPdf', 'File PDF tidak dapat diproses. Coba simpan ulang lewat menu Print → Save as PDF, lalu unggah lagi.');
+
+            return;
+        }
 
         $infoPdfPath = $this->existingInvitationInfoPdfPath;
 

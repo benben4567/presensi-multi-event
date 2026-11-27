@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\EventParticipant;
 use App\Models\PrintTemplate;
 use App\Support\FpdfExtended;
+use App\Support\InfoPdfNormalizer;
 use App\Support\InvitationCardRenderer;
 use Illuminate\Support\Facades\Storage;
 
@@ -47,7 +48,10 @@ class BuildInvitationEmailPdfAction
 
     private function mergeStaticInfoPages(FpdfExtended $pdf, string $path): void
     {
-        $pageCount = $pdf->setSourceFile(Storage::disk('public')->path($path));
+        $absolutePath = Storage::disk('public')->path($path);
+        InfoPdfNormalizer::makeFpdiReadable($absolutePath);
+
+        $pageCount = $pdf->setSourceFile($absolutePath);
 
         for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
             $templateId = $pdf->importPage($pageNo);

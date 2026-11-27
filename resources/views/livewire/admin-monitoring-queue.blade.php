@@ -38,7 +38,7 @@
 
                     $duration = null;
                     if ($job->started_at && $job->finished_at) {
-                        $duration = round($job->finished_at->diffInSeconds($job->started_at), 1) . 's';
+                        $duration = round($job->started_at->diffInSeconds($job->finished_at), 1) . 's';
                     }
                 @endphp
                 <tr class="bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/50">

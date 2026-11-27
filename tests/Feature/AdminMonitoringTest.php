@@ -8,6 +8,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
+use romanzipp\QueueMonitor\Enums\MonitorStatus;
+use romanzipp\QueueMonitor\Services\QueueMonitor;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -154,5 +156,23 @@ class AdminMonitoringTest extends TestCase
             ->test(AdminMonitoringQueue::class)
             ->set('status', 1) // SUCCEEDED
             ->assertSet('status', 1);
+    }
+
+    #[Test]
+    public function queue_monitor_shows_positive_duration(): void
+    {
+        QueueMonitor::getModel()->newQuery()->create([
+            'job_id' => '1',
+            'name' => 'App\\Jobs\\SendInvitationCardEmailJob',
+            'queue' => 'default',
+            'status' => MonitorStatus::SUCCEEDED,
+            'started_at' => now()->subSeconds(3),
+            'finished_at' => now(),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AdminMonitoringQueue::class)
+            ->assertSee('3s')
+            ->assertDontSee('-3s');
     }
 }

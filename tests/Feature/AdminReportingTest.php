@@ -370,6 +370,17 @@ class AdminReportingTest extends TestCase
     }
 
     #[Test]
+    public function export_button_link_keeps_session_id_query_param(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(AdminLaporan::class)
+            ->set('eventId', $this->event->id)
+            ->set('sessionId', $this->session->id)
+            ->assertSeeHtml('&amp;session_id='.$this->session->id.'"')
+            ->assertDontSeeHtml('&amp;amp;');
+    }
+
+    #[Test]
     public function export_rejects_session_from_another_event(): void
     {
         $foreignSession = EventSession::factory()->for(Event::factory())->create();

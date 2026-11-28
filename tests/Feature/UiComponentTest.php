@@ -159,4 +159,24 @@ class UiComponentTest extends TestCase
             ->assertSeeLivewire(UiToast::class)
             ->assertSeeLivewire(UiConfirmDialog::class);
     }
+
+    // ── Button ─────────────────────────────────────────────────────────────
+
+    #[Test]
+    public function button_href_with_query_string_is_not_double_encoded(): void
+    {
+        $html = $this->blade('<x-ui.button href="{{ $url }}">Unduh</x-ui.button>', ['url' => '/export?a=1&b=2']);
+
+        $html->assertSee('href="/export?a=1&amp;b=2"', false);
+        $html->assertDontSee('&amp;amp;', false);
+    }
+
+    #[Test]
+    public function button_href_still_escapes_raw_markup(): void
+    {
+        $html = $this->blade('<x-ui.button :href="$url">Unduh</x-ui.button>', ['url' => '/x?a=1&b="><script>alert(1)</script>']);
+
+        $html->assertSee('href="/x?a=1&amp;b=&quot;&gt;&lt;script&gt;', false);
+        $html->assertDontSee('<script>alert(1)</script>', false);
+    }
 }

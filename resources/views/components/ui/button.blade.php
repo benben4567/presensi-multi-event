@@ -22,7 +22,8 @@
 @endphp
 
 @if($href)
-    <a href="{{ $href }}" {{ $attributes->class([$baseStyles]) }}>
+    {{-- No double-encode: href="{{ route() }}" arrives already escaped, re-escaping turns & into &amp;amp; and breaks query strings. --}}
+    <a href="{!! e($href, false) !!}" {{ $attributes->class([$baseStyles]) }}>
         {{ $slot }}
     </a>
 @else

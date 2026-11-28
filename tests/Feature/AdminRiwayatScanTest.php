@@ -210,6 +210,18 @@ class AdminRiwayatScanTest extends TestCase
     }
 
     #[Test]
+    public function export_button_link_keeps_all_filter_params(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(AdminRiwayatScan::class)
+            ->set('eventId', $this->event->id)
+            ->set('sessionId', $this->session->id)
+            ->set('result', 'rejected')
+            ->assertSeeHtml('&amp;session_id='.$this->session->id.'&amp;result=rejected"')
+            ->assertDontSeeHtml('&amp;amp;');
+    }
+
+    #[Test]
     public function export_requires_event(): void
     {
         $this->actingAs($this->admin)

@@ -13,6 +13,10 @@
         @endif
     </x-ui.header>
 
+    @if(session('errors')?->any())
+        <x-ui.alert type="error" class="mb-4">{{ session('errors')->first() }}</x-ui.alert>
+    @endif
+
     {{-- ── Filter ─────────────────────────────────────────────────────── --}}
     <div class="mb-4 flex flex-wrap gap-3">
         <div class="w-56">

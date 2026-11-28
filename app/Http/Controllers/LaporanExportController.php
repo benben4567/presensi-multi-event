@@ -3,51 +3,46 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AttendanceAction;
-use App\Models\AttendanceLog;
+use App\Http\Requests\LaporanExportRequest;
 use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\EventSession;
-use Illuminate\Http\Request;
+use Generator;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LaporanExportController extends Controller
 {
-    public function __invoke(Request $request): StreamedResponse
+    public function __invoke(LaporanExportRequest $request): StreamedResponse
     {
-        $request->validate([
-            'event_id' => ['required', 'string', 'exists:events,id'],
-            'session_id' => ['required', 'integer', 'exists:event_sessions,id'],
-        ]);
-
-        $event = Event::findOrFail($request->string('event_id'));
+        $event = Event::findOrFail($request->string('event_id')->toString());
         $session = EventSession::findOrFail($request->integer('session_id'));
 
-        $enrollments = EventParticipant::query()
-            ->with('participant')
-            ->where('event_id', $event->id)
-            ->orderBy('id')
-            ->get();
+        $rows = function () use ($event, $session): Generator {
+            $enrollments = EventParticipant::query()
+                ->with([
+                    'participant',
+                    'attendanceLogs' => fn ($q) => $q->where('session_id', $session->id),
+                ])
+                ->where('event_id', $event->id)
+                ->lazyById(500);
 
-        $rows = $enrollments->map(function (EventParticipant $enrollment) use ($session): array {
-            $logs = AttendanceLog::where('event_participant_id', $enrollment->id)
-                ->where('session_id', $session->id)
-                ->get(['action', 'scanned_at']);
+            foreach ($enrollments as $enrollment) {
+                $checkIn = $enrollment->attendanceLogs->firstWhere('action', AttendanceAction::CheckIn)?->scanned_at;
+                $checkOut = $enrollment->attendanceLogs->firstWhere('action', AttendanceAction::CheckOut)?->scanned_at;
 
-            $checkIn = $logs->firstWhere('action', AttendanceAction::CheckIn)?->scanned_at;
-            $checkOut = $logs->firstWhere('action', AttendanceAction::CheckOut)?->scanned_at;
-
-            return [
-                'Nama' => $enrollment->participant->name,
-                'No HP' => $enrollment->participant->phone_e164 ?? '',
-                'Check-In' => $checkIn?->format('d/m/Y H:i:s') ?? '',
-                'Check-Out' => $checkOut?->format('d/m/Y H:i:s') ?? '',
-                'Status' => $checkIn ? 'Hadir' : 'Tidak Hadir',
-            ];
-        });
+                yield [
+                    'Nama' => $enrollment->participant->name,
+                    'No HP' => $enrollment->participant->phone_e164 ?? '',
+                    'Check-In' => $checkIn?->format('d/m/Y H:i:s') ?? '',
+                    'Check-Out' => $checkOut?->format('d/m/Y H:i:s') ?? '',
+                    'Status' => $checkIn ? 'Hadir' : 'Tidak Hadir',
+                ];
+            }
+        };
 
         $filename = 'laporan-presensi-'.str($event->name)->slug().'-'.str($session->name)->slug().'.xlsx';
 
-        return (new FastExcel($rows))->download($filename);
+        return (new FastExcel($rows()))->download($filename);
     }
 }

@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
+use Rap2hpoutre\FastExcel\FastExcel;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -329,6 +330,66 @@ class AdminReportingTest extends TestCase
                 'session_id' => 9999,
             ]))
             ->assertRedirect();
+    }
+
+    #[Test]
+    public function export_contains_one_row_per_participant_with_correct_status(): void
+    {
+        $absent = EventParticipant::factory()->for($this->event)->create();
+        $otherSession = EventSession::factory()->for($this->event)->create();
+
+        AttendanceLog::factory()->create([
+            'event_id' => $this->event->id,
+            'event_participant_id' => $this->enrollment->id,
+            'session_id' => $this->session->id,
+            'action' => AttendanceAction::CheckIn,
+        ]);
+        AttendanceLog::factory()->create([
+            'event_id' => $this->event->id,
+            'event_participant_id' => $absent->id,
+            'session_id' => $otherSession->id,
+            'action' => AttendanceAction::CheckIn,
+        ]);
+
+        $content = $this->actingAs($this->admin)
+            ->get(route('admin.laporan.export', [
+                'event_id' => $this->event->id,
+                'session_id' => $this->session->id,
+            ]))
+            ->assertOk()
+            ->streamedContent();
+
+        $path = tempnam(sys_get_temp_dir(), 'laporan').'.xlsx';
+        file_put_contents($path, $content);
+        $rows = (new FastExcel)->import($path);
+        unlink($path);
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('Hadir', $rows->firstWhere('Nama', $this->enrollment->participant->name)['Status']);
+        $this->assertSame('Tidak Hadir', $rows->firstWhere('Nama', $absent->participant->name)['Status']);
+    }
+
+    #[Test]
+    public function export_rejects_session_from_another_event(): void
+    {
+        $foreignSession = EventSession::factory()->for(Event::factory())->create();
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.laporan.export', [
+                'event_id' => $this->event->id,
+                'session_id' => $foreignSession->id,
+            ]))
+            ->assertRedirect(route('admin.laporan.index'))
+            ->assertSessionHasErrors('session_id');
+    }
+
+    #[Test]
+    public function export_validation_error_is_shown_on_laporan_page(): void
+    {
+        $this->actingAs($this->admin)
+            ->followingRedirects()
+            ->get(route('admin.laporan.export', ['event_id' => $this->event->id]))
+            ->assertSee('Pilih hari terlebih dahulu sebelum mengunduh laporan.');
     }
 
     #[Test]

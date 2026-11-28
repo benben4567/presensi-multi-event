@@ -86,6 +86,18 @@
                     </a>
                 </li>
                 <li>
+                    <a href="{{ route('admin.riwayat-scan.index') }}" @class([
+                        'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors',
+                        'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' => request()->routeIs(
+                            'admin.riwayat-scan.*'),
+                        'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700' => !request()->routeIs(
+                            'admin.riwayat-scan.*'),
+                    ])>
+                        <x-tabler-history class="w-5 h-5 flex-shrink-0" />
+                        <span>Riwayat Scan</span>
+                    </a>
+                </li>
+                <li>
                     <a href="{{ route('admin.users.index') }}" @class([
                         'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors',
                         'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' => request()->routeIs(

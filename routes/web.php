@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\InvitationCardController;
 use App\Http\Controllers\LaporanExportController;
+use App\Http\Controllers\RiwayatScanExportController;
 use App\Livewire\AdminDashboard;
 use App\Livewire\AdminEnrollmentList;
 use App\Livewire\AdminEventForm;
@@ -13,6 +14,7 @@ use App\Livewire\AdminMonitoringQueue;
 use App\Livewire\AdminPresensi;
 use App\Livewire\AdminPrintTemplateForm;
 use App\Livewire\AdminPrintTemplateIndex;
+use App\Livewire\AdminRiwayatScan;
 use App\Livewire\AdminUserForm;
 use App\Livewire\AdminUserIndex;
 use App\Livewire\OpsEventManual;
@@ -72,6 +74,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::get('/presensi', AdminPresensi::class)->name('presensi.index');
         Route::get('/laporan', AdminLaporan::class)->name('laporan.index');
         Route::get('/laporan/export', LaporanExportController::class)->name('laporan.export');
+        Route::get('/riwayat-scan', AdminRiwayatScan::class)->name('riwayat-scan.index');
+        Route::get('/riwayat-scan/export', RiwayatScanExportController::class)->name('riwayat-scan.export');
         Route::get('/users', AdminUserIndex::class)->name('users.index');
         Route::get('/users/create', AdminUserForm::class)->name('users.create');
         Route::get('/users/{user}/edit', AdminUserForm::class)->name('users.edit');
